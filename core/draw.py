@@ -14,10 +14,11 @@ def sprite(part, size):
         if i.get("width"):
             src = src.resize((i["width"], max(1, round(src.height * i["width"] / src.width))))
         img.paste(src, (i["x"], i["y"]), src)
-    d = ImageDraw.Draw(img)
+    big = Image.new("RGBA", (size[0] * 2, size[1] * 2))
+    d = ImageDraw.Draw(big)
     for s in part["shapes"]:
-        kind, pts = s["type"], [tuple(q) for q in s["points"]]
-        fill, line, w = s.get("fill"), s.get("color", "black"), s.get("width", 3)
+        kind, pts = s["type"], [(q[0] * 2, q[1] * 2) for q in s["points"]]
+        fill, line, w = s.get("fill"), s.get("color", "black"), s.get("width", 3) * 2
         if kind == "line":
             d.line(pts, fill=line, width=w, joint="curve")
         elif kind == "rect":
@@ -27,5 +28,6 @@ def sprite(part, size):
         elif kind == "polygon":
             d.polygon(pts, fill=fill, outline=line, width=w)
         else:
-            d.text(pts[0], s["text"], fill=line, font_size=s.get("size", 24))
+            d.text(pts[0], s["text"], fill=line, font_size=s.get("size", 24) * 2)
+    img.alpha_composite(big.resize(size, Image.Resampling.LANCZOS))
     return img

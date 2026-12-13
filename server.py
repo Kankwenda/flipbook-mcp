@@ -1,8 +1,7 @@
 import io
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
-from core import project, draw, rig, animate, export
-from core import presets
+from core import project, draw, rig, animate, export, presets
 
 mcp = FastMCP("flipbook", instructions="Créer, dessiner, articuler, animer, "
               "prévisualiser, exporter. Les calques suivent l'ordre de création.")
@@ -12,8 +11,8 @@ def _part(p, name):
                                             pivot=[0, 0], keys={}))
 
 @mcp.tool
-def create_project(name: str, width: int = 640, height: int = 360, fps: int = 12,
-                   frames: int = 24, background: str = "white") -> str:
+def create_project(name: str, width: int = 640, height: int = 360, fps: int = 24,
+                   frames: int = 48, background: str = "white") -> str:
     """Crée (ou remplace) un projet. background : couleur ou image de assets/."""
     project.create(name, width, height, fps, frames, background)
     return "Projet créé"
@@ -53,10 +52,12 @@ def rig_part(project_name: str, part: str, parent: str | None = None,
 @mcp.tool
 def animate_part(project_name: str, part: str, frame: int, x: float | None = None,
                  y: float | None = None, rotation: float | None = None,
-                 scale: float | None = None) -> str:
+                 scale: float | None = None, sx: float | None = None,
+                 sy: float | None = None, ease: str = "flow") -> str:
     """Pose une image clé. x/y : décalage depuis le dessin ; rotation en degrés."""
     p = project.load(project_name)
-    animate.keyframe(p, part, frame, x=x, y=y, rotation=rotation, scale=scale)
+    animate.keyframe(p, part, frame, ease, x=x, y=y, rotation=rotation,
+                     scale=scale, sx=sx, sy=sy)
     project.save(p)
     return "Image clé ajoutée"
 
@@ -91,53 +92,119 @@ def export_animation(project_name: str, fmt: str = "gif") -> str:
     """Exporte en gif ou mp4 dans exports/."""
     return export.export(project.load(project_name), fmt)
 
-@mcp.tool
-def add_character(project_name: str, prefix: str, x: int = 100,
-                  y: int = 200, color: str = "#1f2a44") -> str:
-    """Ajoute un bonhomme articulé (x, y = hanches)."""
-    p = project.load(project_name)
-    presets.character(p, prefix, x, y, color)
+def _edit(name, action):
+    p = project.load(name)
+    result = action(p)
     project.save(p)
-    return "Personnage ajouté"
+    return result or "OK"
 
 @mcp.tool
-def walk_character(project_name: str, prefix: str,
-                   distance: int = 200, step: int = 6) -> str:
-    """Fait marcher un personnage (step petit = course)."""
-    p = project.load(project_name)
-    presets.walk(p, prefix, distance, step)
-    project.save(p)
-    return "Marche ajoutée"
+def add_character(project_name: str, prefix: str, x: int = 100, y: int = 200,
+                  color: str = "#1f2a44") -> str:
+    """Bonhomme articulé avec coudes et genoux."""
+    return _edit(project_name, lambda p: presets.character(p, prefix, x, y, color))
 
 @mcp.tool
-def jump_character(project_name: str, prefix: str, start: int = 1,
-                   end: int = 12, height: int = 80) -> str:
-    """Fait sauter un personnage."""
-    p = project.load(project_name)
-    presets.jump(p, prefix, start, end, height)
-    project.save(p)
-    return "Saut ajouté"
+def walk_character(project_name: str, prefix: str, distance: int = 200, cycle: int = 16) -> str:
+    """Marche sans glissement des pieds."""
+    return _edit(project_name, lambda p: presets.walk(p, prefix, distance, cycle))
+
+@mcp.tool
+def jump_character(project_name: str, prefix: str, start: int = 1, end: int = 12,
+                   height: int = 80) -> str:
+    """Saut avec écrasement et étirement."""
+    return _edit(project_name, lambda p: presets.jump(p, prefix, start, end, height))
+
+@mcp.tool
+def blink(project_name: str, eyes_part: str, every: int = 30) -> str:
+    """Clignement d'une partie yeux (pivot au centre des yeux)."""
+    return _edit(project_name, lambda p: presets.blink(p, eyes_part, every))
+
+@mcp.tool
+def show_expression(project_name: str, parts: list[str], choices: list[int]) -> str:
+    """choices : indice de la partie visible pour chaque image."""
+    return _edit(project_name, lambda p: presets.swap(p, parts, choices))
+
+@mcp.tool
+def talk_character(project_name: str, mouth_parts: list[str], start: int = 1,
+                   end: int = 24) -> str:
+    """Parole sans audio : 3 bouches fermée, mi-ouverte, ouverte."""
+    return _edit(project_name, lambda p: presets.talk(p, mouth_parts, start, end))
+
+@mcp.tool
+def lipsync(project_name: str, mouth_parts: list[str], wav_file: str) -> str:
+    """Bouches suivant le volume d'un WAV ; le son est ajouté au MP4."""
+    return _edit(project_name, lambda p: presets.lipsync(p, mouth_parts, wav_file))
+
+@mcp.tool
+def make_mouths(filename: str, x: int, y: int, w: int) -> list[str]:
+    """3 bouches depuis l'image. x, y : milieu des lèvres ; w : largeur."""
+    return presets.mouths(filename, x, y, w)
+
+@mcp.tool
+def set_layer(project_name: str, part: str, frame: int = 1, z: int = 0,
+              depth: float = 1) -> str:
+    """z : devant/derrière à partir de frame. depth : parallaxe (0 = fixe)."""
+    def act(p):
+        pt = project.part(p, part)
+        pt.setdefault("z", {})[str(frame)] = z
+        pt["depth"] = depth
+    return _edit(project_name, act)
+
+@mcp.tool
+def set_wave(project_name: str, part: str, amp: int = 6, length: int = 60,
+             speed: float = 0.8) -> str:
+    """Ondulation sous le pivot (cheveux, vêtements)."""
+    if length <= 0 or not 0 <= amp <= 40:
+        raise ValueError("length > 0, amp entre 0 et 40")
+    return _edit(project_name, lambda p: project.part(p, part).update(
+        wave=dict(amp=amp, length=length, speed=speed)))
+
+@mcp.tool
+def camera_key(project_name: str, frame: int, x: float = 0, y: float = 0,
+               zoom: float = 1) -> str:
+    """Travelling (x, y) et zoom."""
+    if not 0.2 <= zoom <= 5:
+        raise ValueError("zoom : 0.2 à 5")
+    return _edit(project_name, lambda p: p.setdefault("camera", {}).update(
+        {str(frame): dict(x=x, y=y, scale=zoom)}))
+
+@mcp.tool
+def camera_shake(project_name: str, start: int, end: int, amp: int = 8) -> str:
+    """Tremblement de caméra."""
+    return _edit(project_name, lambda p: p.setdefault("shakes", []).append(
+        dict(start=start, end=end, amp=abs(amp))))
+
+@mcp.tool
+def add_effect(project_name: str, type: str, start: int, end: int, x: int = 320,
+               y: int = 180) -> str:
+    """type : speed_lines, flash, smoke ou impact."""
+    if type not in ("speed_lines", "flash", "smoke", "impact"):
+        raise ValueError("Effet inconnu")
+    return _edit(project_name, lambda p: p.setdefault("effects", []).append(
+        dict(type=type, start=start, end=end, x=x, y=y)))
 
 @mcp.tool
 def preview_sheet(project_name: str, count: int = 6) -> Image:
-    """Planche de plusieurs images pour vérifier le mouvement."""
+    """Planche de plusieurs images."""
     buf = io.BytesIO()
     presets.sheet(project.load(project_name), count).save(buf, "PNG")
     return Image(data=buf.getvalue(), format="png")
 
 @mcp.tool
-def talk_character(project_name: str, closed: str, half: str, opened: str,
-                   start: int = 1, end: int = 24, hold: int = 2) -> str:
-    """Alterne 3 parties bouche pour simuler la parole."""
-    p = project.load(project_name)
-    presets.talk(p, closed, half, opened, start, end, hold)
-    project.save(p)
-    return "Parole ajoutée"
+def make_eyelids(filename: str, eyes: list[list[int]]) -> list[str]:
+    """Crée yeux ouverts, mi-clos et fermés depuis l'image."""
+    return presets.eyelids(filename, eyes)
 
 @mcp.tool
-def make_mouths(filename: str, x: int, y: int, w: int) -> list[str]:
-    """Crée 3 bouches depuis l'image. x, y : milieu des lèvres ; w : largeur."""
-    return presets.mouths(filename, x, y, w)
+def blink_eyes(project_name: str, eye_parts: list[str], every: int = 60) -> str:
+    """Clignement avec 3 parties : ouverts, mi-clos, fermés."""
+    return _edit(project_name, lambda p: presets.blink_images(p, eye_parts, every))
+
+@mcp.tool
+def set_motion_blur(project_name: str, enabled: bool = True) -> str:
+    """Active ou coupe le flou de mouvement à l'export."""
+    return _edit(project_name, lambda p: p.update(blur=enabled))
 
 if __name__ == "__main__":
     mcp.run()

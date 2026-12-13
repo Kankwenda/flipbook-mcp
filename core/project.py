@@ -9,7 +9,7 @@ def path(name):
         raise ValueError("Nom invalide : lettres, chiffres, - et _ seulement")
     return PROJECTS / f"{name}.json"
 
-def create(name, width=640, height=360, fps=12, frames=24, background="white"):
+def create(name, width=640, height=360, fps=24, frames=48, background="white"):
     if not (16 <= width <= 1280 and 16 <= height <= 1280 and 1 <= fps <= 30 and 1 <= frames <= 240):
         raise ValueError("Limites : 16-1280 px, 1-30 fps, 1-240 images")
     p = dict(name=name, width=width, height=height, fps=fps, frames=frames,
