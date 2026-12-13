@@ -1,0 +1,31 @@
+from PIL import Image, ImageDraw
+from .assets import load_image
+
+def add_shape(part, shape):
+    if shape.get("type") not in ("line", "rect", "ellipse", "polygon", "text"):
+        raise ValueError("type : line, rect, ellipse, polygon ou text")
+    part["shapes"].append(shape)
+
+def sprite(part, size):
+    img = Image.new("RGBA", size)
+    if part.get("image"):
+        i = part["image"]
+        src = load_image(i["file"])
+        if i.get("width"):
+            src = src.resize((i["width"], max(1, round(src.height * i["width"] / src.width))))
+        img.paste(src, (i["x"], i["y"]), src)
+    d = ImageDraw.Draw(img)
+    for s in part["shapes"]:
+        kind, pts = s["type"], [tuple(q) for q in s["points"]]
+        fill, line, w = s.get("fill"), s.get("color", "black"), s.get("width", 3)
+        if kind == "line":
+            d.line(pts, fill=line, width=w, joint="curve")
+        elif kind == "rect":
+            d.rectangle(pts, fill=fill, outline=line, width=w)
+        elif kind == "ellipse":
+            d.ellipse(pts, fill=fill, outline=line, width=w)
+        elif kind == "polygon":
+            d.polygon(pts, fill=fill, outline=line, width=w)
+        else:
+            d.text(pts[0], s["text"], fill=line, font_size=s.get("size", 24))
+    return img
