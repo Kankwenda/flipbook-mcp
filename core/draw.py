@@ -1,5 +1,14 @@
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from .assets import load_image
+
+def _font(size):
+    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                 "DejaVuSans-Bold.ttf", "arial.ttf"):
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return None  # police par défaut de Pillow (sans accents)
 
 def add_shape(part, shape):
     if shape.get("type") not in ("line", "rect", "ellipse", "polygon", "text"):
@@ -28,6 +37,6 @@ def sprite(part, size):
         elif kind == "polygon":
             d.polygon(pts, fill=fill, outline=line, width=w)
         else:
-            d.text(pts[0], s["text"], fill=line, font_size=s.get("size", 24) * 2)
+            d.text(pts[0], s["text"], fill=line, font=_font(s.get("size", 24) * 2))
     img.alpha_composite(big.resize(size, Image.Resampling.LANCZOS))
     return img
