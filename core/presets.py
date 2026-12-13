@@ -67,3 +67,27 @@ def talk(p, closed, half, opened, start=1, end=24, hold=2):
     for f in range(1, p["frames"] + 1):
         i = cycle[(f - start) // hold % len(cycle)] if start <= f <= end else 0
         mouths[i]["show"].append(f)
+
+import numpy as np
+from .assets import load_image, ASSETS
+
+def mouths(filename, x, y, w, depth=40, openings=(0, 5, 10)):
+    src = load_image(filename)
+    W, H = src.size
+    if not (w >= 4 and w // 2 <= x < W - w // 2 and 0 <= y < H - depth
+            and max(openings) < depth):
+        raise ValueError("Zone de bouche invalide")
+    a = np.array(src)
+    names = []
+    for n, o in enumerate(openings):
+        out = np.zeros_like(a)
+        for c in range(x - w // 2, x + w // 2 + 1):
+            s = o * max(0, 1 - ((c - x) / (w / 2)) ** 2)
+            for r in range(depth):
+                if r < s:
+                    out[y + r, c] = (45, 15, 15, 255)
+                else:
+                    out[y + r, c] = a[y + round((r - s) * depth / (depth - s)), c]
+        names.append(f"bouche_{n}.png")
+        Image.fromarray(out).save(ASSETS / names[-1])
+    return names

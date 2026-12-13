@@ -134,5 +134,10 @@ def talk_character(project_name: str, closed: str, half: str, opened: str,
     project.save(p)
     return "Parole ajoutée"
 
+@mcp.tool
+def make_mouths(filename: str, x: int, y: int, w: int) -> list[str]:
+    """Crée 3 bouches depuis l'image. x, y : milieu des lèvres ; w : largeur."""
+    return presets.mouths(filename, x, y, w)
+
 if __name__ == "__main__":
     mcp.run()
