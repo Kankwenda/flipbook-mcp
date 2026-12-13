@@ -259,11 +259,37 @@ def make_montage(name: str, shots: list[dict], width: int = 720, height: int = 7
     transition: cut|flash|fade|blur|shake, saturation}."""
     return montage.montage(name, shots, width, height, fps, audio)
 
+# --- OAuth 2.1 minimal (pour ChatGPT) + jeton fixe (pour l'APK) ---
+# ChatGPT ne sait pas envoyer un jeton fixe : il lui faut OAuth avec
+# enregistrement dynamique du client et PKCE S256. Le mot de passe de
+# connexion est FLIPBOOK_PASSWORD, ou FLIPBOOK_TOKEN à défaut.
+# État en mémoire : un redémarrage du serveur demande une reconnexion.
+import base64
+import hashlib
+import html
+import secrets
+import time
+from urllib.parse import urlencode
+
+BASE_URL = os.environ.get("FLIPBOOK_BASE_URL",
+                          "https://flipbook-mcp.onrender.com").rstrip("/")
+PASSWORD = os.environ.get("FLIPBOOK_PASSWORD", "") or TOKEN
+_clients, _codes, _access, _refresh = {}, {}, {}, {}
+
+def _bearer_ok(value):
+    """Jeton fixe de l'APK ou jeton d'accès OAuth encore valide."""
+    if not TOKEN:
+        return True
+    if value == f"Bearer {TOKEN}":
+        return True
+    tok = value[7:] if value.startswith("Bearer ") else ""
+    return _access.get(tok, 0) > time.time()
+
 @mcp.custom_route("/exports/{name}", methods=["GET"])
 async def download(request):
     """Téléchargement d'une animation exportée (mode HTTP, pour l'APK)."""
     from starlette.responses import FileResponse, JSONResponse
-    if TOKEN and request.headers.get("authorization") != f"Bearer {TOKEN}" \
+    if not _bearer_ok(request.headers.get("authorization", "")) \
             and request.query_params.get("token") != TOKEN:
         return JSONResponse({"error": "jeton invalide"}, status_code=401)
     name = Path(request.path_params["name"]).name
@@ -277,17 +303,137 @@ async def health(request):
     from starlette.responses import JSONResponse
     return JSONResponse({"ok": True, "service": "flipbook-mcp"})
 
+@mcp.custom_route("/.well-known/oauth-protected-resource", methods=["GET"])
+async def oauth_resource(request):
+    from starlette.responses import JSONResponse
+    return JSONResponse({"resource": f"{BASE_URL}/mcp",
+                         "authorization_servers": [BASE_URL],
+                         "bearer_methods_supported": ["header"]})
+
+@mcp.custom_route("/.well-known/oauth-authorization-server", methods=["GET"])
+async def oauth_metadata(request):
+    from starlette.responses import JSONResponse
+    return JSONResponse({
+        "issuer": BASE_URL,
+        "authorization_endpoint": f"{BASE_URL}/oauth/authorize",
+        "token_endpoint": f"{BASE_URL}/oauth/token",
+        "registration_endpoint": f"{BASE_URL}/oauth/register",
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": ["none"],
+        "scopes_supported": ["flipbook"],
+    })
+
+@mcp.custom_route("/oauth/register", methods=["POST"])
+async def oauth_register(request):
+    """Enregistrement dynamique du client (ChatGPT)."""
+    from starlette.responses import JSONResponse
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    client_id = secrets.token_urlsafe(24)
+    _clients[client_id] = {"redirect_uris": body.get("redirect_uris", []),
+                           "name": body.get("client_name", "")}
+    return JSONResponse({"client_id": client_id,
+                         "redirect_uris": _clients[client_id]["redirect_uris"],
+                         "grant_types": ["authorization_code", "refresh_token"],
+                         "response_types": ["code"],
+                         "token_endpoint_auth_method": "none"},
+                        status_code=201)
+
+def _login_form(params, error=""):
+    hidden = "".join(
+        f'<input type="hidden" name="{html.escape(k)}" '
+        f'value="{html.escape(v)}">' for k, v in params.items())
+    return f"""<!doctype html><html lang="fr"><meta charset="utf-8">
+<title>flipbook-mcp</title>
+<body style="font-family:sans-serif;max-width:22em;margin:4em auto">
+<h2>flipbook-mcp</h2>
+<p>Entrez le mot de passe du serveur pour autoriser la connexion.</p>
+{f'<p style="color:red">{html.escape(error)}</p>' if error else ''}
+<form method="post" action="/oauth/authorize">{hidden}
+<input type="password" name="password" autofocus
+ style="width:100%;padding:.6em" placeholder="Mot de passe">
+<button style="width:100%;padding:.6em;margin-top:.6em">Autoriser</button>
+</form></body></html>"""
+
+@mcp.custom_route("/oauth/authorize", methods=["GET", "POST"])
+async def oauth_authorize(request):
+    from starlette.responses import HTMLResponse, RedirectResponse
+    if request.method == "GET":
+        return HTMLResponse(_login_form(dict(request.query_params)))
+    form = await request.form()
+    params = {k: form[k] for k in
+              ("client_id", "redirect_uri", "state", "code_challenge",
+               "code_challenge_method", "scope", "response_type")
+              if form.get(k)}
+    if not PASSWORD or not secrets.compare_digest(
+            str(form.get("password", "")), PASSWORD):
+        return HTMLResponse(_login_form(params, "Mot de passe incorrect."),
+                            status_code=401)
+    client = _clients.get(params.get("client_id", ""))
+    redirect = params.get("redirect_uri", "")
+    if client is None or (client["redirect_uris"]
+                          and redirect not in client["redirect_uris"]):
+        return HTMLResponse("Client ou adresse de retour invalide.",
+                            status_code=400)
+    code = secrets.token_urlsafe(32)
+    _codes[code] = {"client_id": params["client_id"], "redirect_uri": redirect,
+                    "challenge": params.get("code_challenge", ""),
+                    "exp": time.time() + 600}
+    q = {"code": code}
+    if params.get("state"):
+        q["state"] = params["state"]
+    return RedirectResponse(f"{redirect}?{urlencode(q)}", status_code=302)
+
+def _issue_tokens():
+    access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    _access[access] = time.time() + 3600
+    _refresh[refresh] = time.time() + 30 * 86400
+    return {"access_token": access, "token_type": "Bearer",
+            "expires_in": 3600, "refresh_token": refresh, "scope": "flipbook"}
+
+@mcp.custom_route("/oauth/token", methods=["POST"])
+async def oauth_token(request):
+    from starlette.responses import JSONResponse
+    form = await request.form()
+    grant = form.get("grant_type")
+    if grant == "refresh_token":
+        old = str(form.get("refresh_token", ""))
+        if _refresh.pop(old, 0) > time.time():
+            return JSONResponse(_issue_tokens())
+        return JSONResponse({"error": "invalid_grant"}, status_code=400)
+    if grant != "authorization_code":
+        return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
+    data = _codes.pop(str(form.get("code", "")), None)
+    if not data or data["exp"] < time.time() \
+            or form.get("client_id") != data["client_id"] \
+            or form.get("redirect_uri") != data["redirect_uri"]:
+        return JSONResponse({"error": "invalid_grant"}, status_code=400)
+    if data["challenge"]:
+        digest = hashlib.sha256(
+            str(form.get("code_verifier", "")).encode()).digest()
+        calc = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+        if not secrets.compare_digest(calc, data["challenge"]):
+            return JSONResponse({"error": "invalid_grant"}, status_code=400)
+    return JSONResponse(_issue_tokens())
+
 class _Auth:
-    """Exige Authorization: Bearer <FLIPBOOK_TOKEN> sur /mcp si défini."""
+    """Sur /mcp : jeton fixe de l'APK ou jeton OAuth de ChatGPT."""
     def __init__(self, app):
         self.app = app
     async def __call__(self, scope, receive, send):
         if TOKEN and scope["type"] == "http" and scope["path"].startswith("/mcp"):
             headers = dict(scope.get("headers", []))
-            if headers.get(b"authorization", b"").decode() != f"Bearer {TOKEN}":
+            if not _bearer_ok(headers.get(b"authorization", b"").decode()):
                 from starlette.responses import JSONResponse
-                await JSONResponse({"error": "jeton invalide"},
-                                   status_code=401)(scope, receive, send)
+                resp = JSONResponse({"error": "jeton invalide"}, status_code=401)
+                resp.headers["WWW-Authenticate"] = (
+                    f'Bearer resource_metadata="{BASE_URL}'
+                    '/.well-known/oauth-protected-resource"')
+                await resp(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
