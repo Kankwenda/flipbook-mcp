@@ -10,8 +10,14 @@ def wave(img, pt, frame):
     top = pt["pivot"][1]
     for r in range(max(0, top), a.shape[0]):
         k = min(1, (r - top) / 80)
-        dx = round(w["amp"] * k * math.sin(r / w["length"] * 6.283 - frame * w["speed"]))
-        out[r] = np.roll(a[r], dx, axis=0)
+        dx = w["amp"] * k * math.sin(r / w["length"] * 6.283 - frame * w["speed"])
+        x = np.arange(a.shape[1])
+        alpha = a[r, :, 3] / 255
+        na = np.interp(x - dx, x, alpha, left=0, right=0)
+        for c in range(3):
+            v = np.interp(x - dx, x, a[r, :, c] * alpha, left=0, right=0)
+            out[r, :, c] = np.clip(v / np.maximum(na, 1e-6), 0, 255)
+        out[r, :, 3] = np.round(na * 255)
     return Image.fromarray(out)
 
 def camera(p, frame, depth):

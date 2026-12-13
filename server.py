@@ -1,7 +1,7 @@
 import io
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
-from core import project, draw, rig, animate, export, presets
+from core import project, draw, rig, animate, export, presets, actions
 
 mcp = FastMCP("flipbook", instructions="Créer, dessiner, articuler, animer, "
               "prévisualiser, exporter. Les calques suivent l'ordre de création.")
@@ -205,6 +205,43 @@ def blink_eyes(project_name: str, eye_parts: list[str], every: int = 60) -> str:
 def set_motion_blur(project_name: str, enabled: bool = True) -> str:
     """Active ou coupe le flou de mouvement à l'export."""
     return _edit(project_name, lambda p: p.update(blur=enabled))
+
+@mcp.tool
+def animate_action(project_name: str, prefix: str, action: str, start: int = 1,
+                   end: int | None = None) -> str:
+    """Personnage de add_character. action : walk, run, jump, fall, wave."""
+    return _edit(project_name, lambda p: actions.action(p, prefix, action, start, end))
+
+@mcp.tool
+def set_pose(project_name: str, frame: int, poses: dict[str, dict]) -> str:
+    """Pose plusieurs parties : {partie: {x, y, rotation, scale, sx, sy}}."""
+    def act(p):
+        for name, v in poses.items():
+            if set(v) - set(animate.REST):
+                raise ValueError("Clé de pose inconnue")
+            animate.keyframe(p, name, frame, **v)
+    return _edit(project_name, act)
+
+@mcp.tool
+def speak(project_name: str, mouths: dict[str, str], cues: list[tuple[int, str]]) -> str:
+    """mouths : {closed|fv|a|o: partie}. cues : [[image, forme]] dans l'ordre."""
+    return _edit(project_name, lambda p: presets.speak(p, mouths, cues))
+
+@mcp.tool
+def set_trail(project_name: str, part: str, length: int = 3) -> str:
+    """Traînée derrière une partie (0 à 5)."""
+    if not 0 <= length <= 5:
+        raise ValueError("0 à 5")
+    return _edit(project_name, lambda p: project.part(p, part).update(trail=length))
+
+@mcp.tool
+def preview_onion(project_name: str, frame: int, step: int = 3) -> Image:
+    """Image avec pelure d'oignon (avant et après)."""
+    img = presets.onion(project.load(project_name), frame, step)
+    img.thumbnail((512, 512))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return Image(data=buf.getvalue(), format="png")
 
 if __name__ == "__main__":
     mcp.run()

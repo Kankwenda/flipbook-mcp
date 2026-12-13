@@ -22,7 +22,11 @@ def load(name):
 
 def save(p):
     PROJECTS.mkdir(exist_ok=True)
-    path(p["name"]).write_text(json.dumps(p))
+    if len(p["parts"]) > 100:
+        raise ValueError("100 parties maximum")
+    tmp = path(p["name"]).with_suffix(".tmp")
+    tmp.write_text(json.dumps(p, allow_nan=False))
+    tmp.replace(path(p["name"]))
 
 def part(p, name):
     if name not in p["parts"]:

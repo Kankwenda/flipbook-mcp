@@ -30,6 +30,8 @@ def walk(p, n, distance=200, cycle=16):
     """Marche vers la droite, pieds d'appui fixes (cinématique inverse)."""
     body = part(p, f"{n}_corps")
     x0, y0 = body["pivot"]
+    if p["frames"] < 2:
+        raise ValueError("Il faut au moins 2 images")
     v = distance / (p["frames"] - 1)
     if not 0 < v <= 20 or cycle < 4:
         raise ValueError("distance positive, 20 px par image max, cycle >= 4")
@@ -53,7 +55,7 @@ def walk(p, n, distance=200, cycle=16):
             keyframe(p, f"{n}_avantbras_{side}", f, "linear", rotation=-25 + swing / 3)
 
 def jump(p, n, start=1, end=12, height=80):
-    if not 1 <= start < end - 1 < p["frames"]:
+    if not 1 <= start < end - 1 and end < p["frames"]:
         raise ValueError("Images de saut invalides")
     for f, y, sy, e in ((start, 0, 0.85, "smooth"), ((start + end) // 2, -height, 1.12, "snap"),
                         (end, 0, 0.85, "linear")):
@@ -69,6 +71,8 @@ def blink(p, eyes, every=30):
 
 def swap(p, names, choice):
     """choice[i] = indice de la partie visible à l'image i+1."""
+    if len(choice) != p["frames"] or any(c not in range(len(names)) for c in choice):
+        raise ValueError("Un indice valide par image est requis")
     for i, name in enumerate(names):
         part(p, name)["show"] = [f + 1 for f, c in enumerate(choice) if c == i]
 
@@ -151,3 +155,20 @@ def blink_images(p, names, every=60):
         raise ValueError("every >= 6")
     swap(p, names, [{0: 1, 1: 2, 2: 2, 3: 1}.get(f % every, 0) if f >= every else 0
                     for f in range(p["frames"])])
+
+def speak(p, mouths, cues):
+    """mouths : {forme: partie}. cues : [[image, forme], ...]."""
+    shapes = list(mouths)
+    if not cues or any(s not in mouths or not 1 <= f <= p["frames"] for f, s in cues):
+        raise ValueError("Repère invalide")
+    choice, now, when = [], 0, dict(cues)
+    for f in range(1, p["frames"] + 1):
+        now = shapes.index(when[f]) if f in when else now
+        choice.append(now)
+    swap(p, [mouths[s] for s in shapes], choice)
+
+def onion(p, frame, step=3):
+    now = render(p, frame)
+    for d, a in ((-step, 0.3), (step, 0.2)):
+        now = Image.blend(now, render(p, min(max(frame + d, 1), p["frames"])), a)
+    return now

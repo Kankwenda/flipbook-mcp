@@ -13,6 +13,8 @@ def _font(size):
 def add_shape(part, shape):
     if shape.get("type") not in ("line", "rect", "ellipse", "polygon", "text"):
         raise ValueError("type : line, rect, ellipse, polygon ou text")
+    if len(part["shapes"]) >= 200:
+        raise ValueError("200 formes maximum par partie")
     part["shapes"].append(shape)
 
 def sprite(part, size):
@@ -22,7 +24,7 @@ def sprite(part, size):
         src = load_image(i["file"])
         if i.get("width"):
             src = src.resize((i["width"], max(1, round(src.height * i["width"] / src.width))))
-        img.paste(src, (i["x"], i["y"]), src)
+        img.paste(src, (i["x"], i["y"]))
     big = Image.new("RGBA", (size[0] * 2, size[1] * 2))
     d = ImageDraw.Draw(big)
     for s in part["shapes"]:
