@@ -1,9 +1,13 @@
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from .assets import load_image
 
+_FONT = Path(__file__).resolve().parent.parent / "fonts" / "DejaVuSans-Bold.ttf"
+
 def _font(size):
-    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                 "DejaVuSans-Bold.ttf", "arial.ttf"):
+    for path in (str(_FONT),
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                 "arial.ttf"):
         try:
             return ImageFont.truetype(path, size)
         except OSError:

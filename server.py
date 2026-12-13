@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
-from core import project, draw, rig, animate, export, presets, actions
+from core import project, draw, rig, animate, export, presets, actions, montage
 
 HTTP = "--http" in sys.argv or os.environ.get("FLIPBOOK_HTTP") == "1"
 TOKEN = os.environ.get("FLIPBOOK_TOKEN", "")
@@ -250,6 +250,14 @@ def preview_onion(project_name: str, frame: int, step: int = 3) -> Image:
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return Image(data=buf.getvalue(), format="png")
+
+@mcp.tool
+def make_montage(name: str, shots: list[dict], width: int = 720, height: int = 720,
+                 fps: int = 30, audio: str | None = None) -> str:
+    """Monte images/clips de assets/ en MP4. Plan : {file, duration (s), text,
+    glow, zoom: [début, fin], focus: [0-1, 0-1], from (s, clips),
+    transition: cut|flash|fade|blur|shake, saturation}."""
+    return montage.montage(name, shots, width, height, fps, audio)
 
 @mcp.custom_route("/exports/{name}", methods=["GET"])
 async def download(request):
