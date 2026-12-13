@@ -2,6 +2,7 @@ import io
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 from core import project, draw, rig, animate, export
+from core import presets
 
 mcp = FastMCP("flipbook", instructions="Créer, dessiner, articuler, animer, "
               "prévisualiser, exporter. Les calques suivent l'ordre de création.")
