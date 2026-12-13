@@ -1,7 +1,13 @@
 import io
+import os
+import sys
+from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 from core import project, draw, rig, animate, export, presets, actions
+
+HTTP = "--http" in sys.argv or os.environ.get("FLIPBOOK_HTTP") == "1"
+TOKEN = os.environ.get("FLIPBOOK_TOKEN", "")
 
 mcp = FastMCP("flipbook", instructions="Créer, dessiner, articuler, animer, "
               "prévisualiser, exporter. Les calques suivent l'ordre de création.")
@@ -89,8 +95,10 @@ def preview_frame(project_name: str, frame: int = 1) -> Image:
 
 @mcp.tool
 def export_animation(project_name: str, fmt: str = "gif") -> str:
-    """Exporte en gif ou mp4 dans exports/."""
-    return export.export(project.load(project_name), fmt)
+    """Exporte en gif ou mp4 dans exports/. En mode HTTP, renvoie l'URL
+    de téléchargement /exports/<fichier> au lieu du chemin local."""
+    path = export.export(project.load(project_name), fmt)
+    return f"/exports/{Path(path).name}" if HTTP else path
 
 def _edit(name, action):
     p = project.load(name)
@@ -243,5 +251,45 @@ def preview_onion(project_name: str, frame: int, step: int = 3) -> Image:
     img.save(buf, "PNG")
     return Image(data=buf.getvalue(), format="png")
 
+@mcp.custom_route("/exports/{name}", methods=["GET"])
+async def download(request):
+    """Téléchargement d'une animation exportée (mode HTTP, pour l'APK)."""
+    from starlette.responses import FileResponse, JSONResponse
+    if TOKEN and request.headers.get("authorization") != f"Bearer {TOKEN}" \
+            and request.query_params.get("token") != TOKEN:
+        return JSONResponse({"error": "jeton invalide"}, status_code=401)
+    name = Path(request.path_params["name"]).name
+    f = export.EXPORTS / name
+    if not f.is_file():
+        return JSONResponse({"error": "fichier introuvable"}, status_code=404)
+    return FileResponse(f)
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health(request):
+    from starlette.responses import JSONResponse
+    return JSONResponse({"ok": True, "service": "flipbook-mcp"})
+
+class _Auth:
+    """Exige Authorization: Bearer <FLIPBOOK_TOKEN> sur /mcp si défini."""
+    def __init__(self, app):
+        self.app = app
+    async def __call__(self, scope, receive, send):
+        if TOKEN and scope["type"] == "http" and scope["path"].startswith("/mcp"):
+            headers = dict(scope.get("headers", []))
+            if headers.get(b"authorization", b"").decode() != f"Bearer {TOKEN}":
+                from starlette.responses import JSONResponse
+                await JSONResponse({"error": "jeton invalide"},
+                                   status_code=401)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
 if __name__ == "__main__":
-    mcp.run()
+    if HTTP:
+        import uvicorn
+        from starlette.middleware import Middleware
+        app = mcp.http_app(stateless_http=True, json_response=True,
+                           middleware=[Middleware(_Auth)])
+        uvicorn.run(app, host="0.0.0.0",
+                    port=int(os.environ.get("PORT", "8000")))
+    else:
+        mcp.run()

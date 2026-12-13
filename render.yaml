@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: flipbook-mcp
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FLIPBOOK_TOKEN
+        generateValue: true

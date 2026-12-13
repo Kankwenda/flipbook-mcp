@@ -2,3 +2,4 @@ fastmcp
 pillow
 imageio[ffmpeg]
 numpy
+uvicorn
