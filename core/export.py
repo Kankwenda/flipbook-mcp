@@ -15,6 +15,8 @@ def render(p, frame, sprites=None):
     else:
         out = Image.new("RGBA", size, bg)
     for name, pt in p["parts"].items():  # ordre de création = ordre des calques
+        if "show" in pt and frame not in pt["show"]:
+            continue
         src = sprites[name] if sprites else sprite(pt, size)
         inv = np.linalg.inv(matrix(p, name, frame))
         out.alpha_composite(src.transform(size, Image.Transform.AFFINE,

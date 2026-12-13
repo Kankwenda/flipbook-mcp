@@ -54,3 +54,16 @@ def sheet(p, count=6):
         ImageDraw.Draw(img).text((5, 5), str(f), fill="red", font_size=20)
         out.paste(img, (i % 3 * 300, i // 3 * 300))
     return out
+
+def talk(p, closed, half, opened, start=1, end=24, hold=2):
+    if not (1 <= start <= end <= p["frames"] and 1 <= hold <= 12):
+        raise ValueError("Images ou durée invalides")
+    mouths = [part(p, m) for m in (closed, half, opened)]
+    if len({closed, half, opened}) != 3:
+        raise ValueError("Il faut 3 bouches différentes")
+    for m in mouths:
+        m["show"] = []
+    cycle = [1, 2, 1, 0, 2, 1, 0, 0]
+    for f in range(1, p["frames"] + 1):
+        i = cycle[(f - start) // hold % len(cycle)] if start <= f <= end else 0
+        mouths[i]["show"].append(f)

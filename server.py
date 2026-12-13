@@ -125,5 +125,14 @@ def preview_sheet(project_name: str, count: int = 6) -> Image:
     presets.sheet(project.load(project_name), count).save(buf, "PNG")
     return Image(data=buf.getvalue(), format="png")
 
+@mcp.tool
+def talk_character(project_name: str, closed: str, half: str, opened: str,
+                   start: int = 1, end: int = 24, hold: int = 2) -> str:
+    """Alterne 3 parties bouche pour simuler la parole."""
+    p = project.load(project_name)
+    presets.talk(p, closed, half, opened, start, end, hold)
+    project.save(p)
+    return "Parole ajoutée"
+
 if __name__ == "__main__":
     mcp.run()
