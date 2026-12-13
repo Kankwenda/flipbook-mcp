@@ -91,5 +91,39 @@ def export_animation(project_name: str, fmt: str = "gif") -> str:
     """Exporte en gif ou mp4 dans exports/."""
     return export.export(project.load(project_name), fmt)
 
+@mcp.tool
+def add_character(project_name: str, prefix: str, x: int = 100,
+                  y: int = 200, color: str = "#1f2a44") -> str:
+    """Ajoute un bonhomme articulé (x, y = hanches)."""
+    p = project.load(project_name)
+    presets.character(p, prefix, x, y, color)
+    project.save(p)
+    return "Personnage ajouté"
+
+@mcp.tool
+def walk_character(project_name: str, prefix: str,
+                   distance: int = 200, step: int = 6) -> str:
+    """Fait marcher un personnage (step petit = course)."""
+    p = project.load(project_name)
+    presets.walk(p, prefix, distance, step)
+    project.save(p)
+    return "Marche ajoutée"
+
+@mcp.tool
+def jump_character(project_name: str, prefix: str, start: int = 1,
+                   end: int = 12, height: int = 80) -> str:
+    """Fait sauter un personnage."""
+    p = project.load(project_name)
+    presets.jump(p, prefix, start, end, height)
+    project.save(p)
+    return "Saut ajouté"
+
+@mcp.tool
+def preview_sheet(project_name: str, count: int = 6) -> Image:
+    """Planche de plusieurs images pour vérifier le mouvement."""
+    buf = io.BytesIO()
+    presets.sheet(project.load(project_name), count).save(buf, "PNG")
+    return Image(data=buf.getvalue(), format="png")
+
 if __name__ == "__main__":
     mcp.run()
