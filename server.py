@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
-from core import project, draw, rig, animate, export, presets, actions, montage
+from core import project, draw, rig, animate, export, presets, actions, montage, pixel
 
 HTTP = "--http" in sys.argv or os.environ.get("FLIPBOOK_HTTP") == "1"
 TOKEN = os.environ.get("FLIPBOOK_TOKEN", "")
@@ -258,6 +258,20 @@ def make_montage(name: str, shots: list[dict], width: int = 720, height: int = 7
     glow, zoom: [début, fin], focus: [0-1, 0-1], from (s, clips),
     transition: cut|flash|fade|blur|shake, saturation}."""
     return montage.montage(name, shots, width, height, fps, audio)
+
+@mcp.tool
+def pixel_animation(name: str, frames: list[list[str]], palette: dict[str, str],
+                    scale: int = 16, fps: int = 8) -> str:
+    """GIF pixel art. Chaque image est une liste de lignes, 1 caractère = 1 pixel ;
+    palette : {caractère: couleur} ; '.' = blanc."""
+    return pixel.pixel_animation(name, frames, palette, scale, fps)
+
+@mcp.tool
+def set_pixel_style(project_name: str, size: int = 6) -> str:
+    """Rend une scène en gros pixels (1 = désactivé, max 16)."""
+    if not 1 <= size <= 16:
+        raise ValueError("1 à 16")
+    return _edit(project_name, lambda p: p.update(pixel=size))
 
 # --- OAuth 2.1 minimal (pour ChatGPT) + jeton fixe (pour l'APK) ---
 # ChatGPT ne sait pas envoyer un jeton fixe : il lui faut OAuth avec

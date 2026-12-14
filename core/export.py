@@ -35,6 +35,10 @@ def render(p, frame, sprites=None):
             out.alpha_composite(ghost)
         out.alpha_composite(place(m))
     effects.overlay(out, p, round(frame))
+    n = p.get("pixel", 1)
+    if n > 1:
+        small = out.resize((max(1, size[0] // n), max(1, size[1] // n)), Image.Resampling.BOX)
+        out = small.resize(size, Image.Resampling.NEAREST)
     return out.convert("RGB")
 
 def z_of(pt, frame):
